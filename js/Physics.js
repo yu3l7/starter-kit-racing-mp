@@ -139,3 +139,40 @@ export function createSphereBody( world, spawnPos ) {
 	return body;
 
 }
+
+// Kinematic proxy sphere for remote players. Each client simulates it from
+// network snapshots so the local car can physically collide with other cars.
+export function createRemoteSphereBody( world, position ) {
+
+	const body = rigidBody.create( world, {
+		shape: sphere.create( { radius: 0.5 } ),
+		motionType: MotionType.KINEMATIC,
+		objectLayer: world._OL_MOVING,
+		position: position || [ 0, 0.5, 0 ],
+		friction: 0.6,
+		restitution: 0.25,
+	} );
+
+	return body;
+
+}
+
+export function moveRemoteSphereBody( world, body, position, quaternion, dt ) {
+
+	rigidBody.moveKinematic( body, position, quaternion, dt );
+
+}
+
+// Instant teleport (respawn / big snapshot jump): move the proxy without
+// sweeping it through everything in between.
+export function snapRemoteSphereBody( world, body, position, quaternion ) {
+
+	rigidBody.setTransform( world, body, position, quaternion, true );
+
+}
+
+export function removeRemoteSphereBody( world, body ) {
+
+	return rigidBody.remove( world, body );
+
+}

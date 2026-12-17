@@ -22,9 +22,10 @@ Opening `index.html` through any plain static server (or `python3 -m http.server
 - Click **Play online** (bottom-left) → enter a name → create a room or join with a 4-character code.
 - Or open a room link directly: `/?room=CODE` (optionally `&map=<track code>` and `&name=YourName`).
 - **Copy invite link** in the in-room HUD shares the room and its track.
-- Up to **8 players** per room; cars are **ghosts** (no car-to-car collisions yet).
+- Up to **8 players** per room. Cars **collide** with each other: each client drives a kinematic sphere proxy per remote player from network snapshots, so contact pushes cars apart, kills speed and plays the impact sound. No teleport/sweeps on respawn.
 - Vehicle colours and starting grid slots are assigned by join order (yellow → green → purple → red).
 - Each player's client simulates its own car and sends state at 20 Hz; the server relays it to the room, keeps the latest state for late joiners and maintains the room's best-lap leaderboard (in memory, cleared when the room empties).
+- Car-to-car collisions are client-side: each client adds a kinematic sphere body (radius 0.5) for every remote player, driven by interpolated snapshots (`js/Physics.js`, `js/RemoteCars.js`), so the local car is pushed/blocked by others; both sides get an impact response (`Vehicle.bump`) and impact audio.
 - Lap times are validated for basic sanity (2 s – 1 h) and reported to the room on completion.
 - Rooms live on the server and are deleted when the last player leaves.
 

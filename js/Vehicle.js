@@ -235,6 +235,16 @@ export class Vehicle {
 
 	}
 
+	// Called when this car collides with another player's car.
+	// relativeSpeed is in world units/second; slows the car down.
+	bump( relativeSpeed = 1 ) {
+
+		const k = THREE.MathUtils.clamp( relativeSpeed / 2.5, 0.1, 1 );
+		this.linearSpeed *= 1 - 0.8 * k;
+		this.angularSpeed *= 0.5;
+
+	}
+
 	alignWithY( quaternion, newY ) {
 
 		_zAxis.set( 0, 0, 1 ).applyQuaternion( quaternion );

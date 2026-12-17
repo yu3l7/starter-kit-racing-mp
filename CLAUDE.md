@@ -36,8 +36,10 @@ Godot collision shapes are defined in `_godot/models/Library/mesh-library.tscn` 
 
 - `server/server.js` — Node HTTP static server + WebSocket relay (`ws`), serves the game on one port (`npm start`, default 8080). Rooms keyed by 4-char code, up to 8 players; assigns vehicle colour + grid slot; relays `state` (20 Hz client → 20–30 Hz relay), stores latest state for late joiners, tracks room best laps in memory.
 - `js/Net.js` — client WebSocket connection, room join/create, `?room=&map=&name=&server=` URL params, lobby modal, invite link, in-room HUD (players + best laps), toasts.
-- `js/RemoteCars.js` — ghost remote cars: consumes snapshots, interpolates with 120 ms delay, drives cosmetic body/wheel animation via a `Vehicle` instance.
+- `js/RemoteCars.js` — remote cars: consumes snapshots, interpolates with 120 ms delay, drives cosmetic body/wheel animation via a `Vehicle` instance, and owns a kinematic sphere proxy (`createRemoteSphereBody` / `moveRemoteSphereBody` / `snapRemoteSphereBody` in `Physics.js`) for car-to-car collisions. `main.js` contact listener detects sphere↔proxy contacts, plays impact audio and calls `Vehicle.bump(relSpeed)` to cut speed.
 - `js/Track.js` — `computeSpawnSlots(cells, count)`: staggered 2-column start grid from the finish line.
 - `js/main.js` — connects to the room before building the world (waits for server map/slot), creates remote cars, sends local state every 50 ms, hooks `lapTimer.onLap` → `net.sendLap`. Exposes `window.__racing` debug handle.
 - `js/Vehicle.js` — `spawnPos`/`spawnAngle` used on respawn; `js/LapTimer.js` — optional `onLap({ time, lap, isBest })` callback.
 - Client-authoritative movement (each client simulates its own car); server-side lap/anti-cheat validation is basic.
+- Car collisions: `enableCollision(OL_MOVING, OL_MOVING)` + one kinematic sphere proxy per remote player, moved with `rigidBody.moveKinematic` each frame BEFORE `updateWorld` (kinematic jump > 3 units snaps via `setTransform` and zeroes velocity). Collision response is symmetric-approx: attacker is blocked by the victim proxy; victim's local sphere is shoved by the attacker's moving proxy.
+- Debug/test handle: `window.__racing` (`vehicle`, `remoteCars`, `net`, `lapTimer`, `controls`, `world`, `sphereBody`, `teleport(x,z,angle)`, `lastCarCollision`).

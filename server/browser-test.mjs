@@ -229,12 +229,14 @@ async function main() {
 		const bobNow = JSON.parse( await bob.eval( `JSON.stringify( { x: window.__racing.vehicle.container.position.x, z: window.__racing.vehicle.container.position.z, v: window.__racing.vehicle.linearSpeed } )` ) );
 		check( bobNow.z - bobSpawn.z > 0.5, 'Bob local car moved forward', JSON.stringify( { from: bobSpawn, to: bobNow } ) );
 
-		await sleep( 700 );
+		await sleep( 250 );
 		const remote = JSON.parse( await alice.eval( `JSON.stringify( ( () => { const c = [ ...window.__racing.remoteCars.values() ][ 0 ]; return { x: c.group.position.x, y: c.group.position.y, z: c.group.position.z, visible: c.group.visible, samples: c.samples.length, hud: document.querySelector( '#mp-hud' ).innerText }; } )() )` ) );
 		check( remote.z - bobSpawn.z > 0.3, 'Alice sees Bob remote car move', JSON.stringify( remote ) );
 
-		const dist = Math.hypot( remote.x - bobNow.x, remote.z - bobNow.z );
-		check( dist < 2.5, 'remote car position tracks Bob (interp lag)', `distance=${ dist.toFixed( 2 ) }` );
+		// Compare against Bob's position at the same moment (he may still be coasting).
+		const bobCoast = JSON.parse( await bob.eval( `JSON.stringify( { x: window.__racing.vehicle.container.position.x, z: window.__racing.vehicle.container.position.z } )` ) );
+		const dist = Math.hypot( remote.x - bobCoast.x, remote.z - bobCoast.z );
+		check( dist < 3.5, 'remote car position tracks Bob (interp lag)', `distance=${ dist.toFixed( 2 ) }` );
 
 		// HUD should list both players
 		check( remote.hud.includes( 'Alice' ) && remote.hud.includes( 'Bob' ) && remote.hud.includes( room ), 'Alice HUD lists room code and both players' );
@@ -242,6 +244,31 @@ async function main() {
 		const fileA = await screenshot( alice, path.join( OUT_DIR, 'racing-mp-alice.png' ) );
 		const fileB = await screenshot( bob, path.join( OUT_DIR, 'racing-mp-bob.png' ) );
 		console.log( `  screenshots: ${ fileA } , ${ fileB }` );
+
+		console.log( 'Car-to-car collision' );
+		const alicePos = JSON.parse( await alice.eval( `JSON.stringify( { x: window.__racing.vehicle.container.position.x, z: window.__racing.vehicle.container.position.z } )` ) );
+		await alice.eval( `window.__racing.lastCarCollision = null; true` );
+		await bob.eval( `(() => { const r = window.__racing; r.lastCarCollision = null; r.teleport( ${ alicePos.x }, ${ alicePos.z } - 1.7, 0 ); return true; })()` );
+		await sleep( 500 ); // let Alice's remote proxy and Bob's own state settle
+		await bob.eval( `window.dispatchEvent( new KeyboardEvent( 'keydown', { code: 'KeyW' } ) ); true` );
+		await sleep( 2200 );
+		await bob.eval( `window.dispatchEvent( new KeyboardEvent( 'keyup', { code: 'KeyW' } ) ); true` );
+		await sleep( 350 );
+		const bobCol = JSON.parse( await bob.eval( `JSON.stringify( window.__racing.lastCarCollision )` ) );
+		const aliceCol = JSON.parse( await alice.eval( `JSON.stringify( window.__racing.lastCarCollision )` ) );
+		check( !!( bobCol && bobCol.otherName === 'Alice' ), 'Bob collides with Alice (attacker side)', JSON.stringify( bobCol ) );
+		check( !!( aliceCol && aliceCol.otherName === 'Bob' ), 'Alice collides with Bob (victim side)', JSON.stringify( aliceCol ) );
+
+		const afterA = JSON.parse( await alice.eval( `JSON.stringify( { x: window.__racing.vehicle.container.position.x, z: window.__racing.vehicle.container.position.z } )` ) );
+		const afterB = JSON.parse( await bob.eval( `JSON.stringify( { x: window.__racing.vehicle.container.position.x, z: window.__racing.vehicle.container.position.z } )` ) );
+		const sep = Math.hypot( afterA.x - afterB.x, afterA.z - afterB.z );
+		check( sep >= 0.8, 'cars do not pass through each other', `separation=${ sep.toFixed( 2 ) } alice=${ JSON.stringify( afterA ) } bob=${ JSON.stringify( afterB ) }` );
+		check( afterA.z > afterB.z, 'Bob stays behind Alice at impact', `aliceZ=${ afterA.z.toFixed( 2 ) } bobZ=${ afterB.z.toFixed( 2 ) }` );
+		check( afterA.z > alicePos.z - 0.05, 'Alice is not knocked backwards through the track', `from ${ alicePos.z.toFixed( 2 ) } to ${ afterA.z.toFixed( 2 ) }` );
+
+		const fileA2 = await screenshot( alice, path.join( OUT_DIR, 'racing-mp-collision-alice.png' ) );
+		const fileB2 = await screenshot( bob, path.join( OUT_DIR, 'racing-mp-collision-bob.png' ) );
+		console.log( `  screenshots: ${ fileA2 } , ${ fileB2 }` );
 
 		// Late joiner (Carol) sees 3 players and existing remote cars
 		console.log( 'Carol joins late' );

@@ -1,24 +1,29 @@
 import * as THREE from 'three';
 import { Vehicle } from './Vehicle.js';
+import { createRemoteSphereBody, moveRemoteSphereBody, snapRemoteSphereBody, removeRemoteSphereBody } from './Physics.js';
 
-// Remote players are rendered as ghost cars: position/rotation come from
-// server-relayed snapshots, interpolated with a small delay for smoothness.
+// Remote players are synced as ghost visuals + a kinematic physics proxy:
+// the proxy lets the local car collide with other players' cars.
 
 const INTERP_DELAY = 0.12; // seconds behind real time
 const MAX_SAMPLES = 32;
+const SPHERE_CENTER_Y = 0.5; // state position is the car base; sphere center is 0.5 above
 
 const _pos = new THREE.Vector3();
 const _qa = new THREE.Quaternion();
 const _qb = new THREE.Quaternion();
+const _qArr = [ 0, 0, 0, 1 ];
+const _center = [ 0, 0, 0 ];
 
 export class RemoteCar {
 
-	constructor( models, scene, player ) {
+	constructor( models, scene, player, world = null ) {
 
 		this.id = player.id;
 		this.name = player.name;
 		this.modelName = player.model;
 		this.scene = scene;
+		this.world = world;
 
 		this.vehicle = new Vehicle();
 		this.group = this.vehicle.init( models[ player.model ] || models[ 'vehicle-truck-yellow' ] );
@@ -28,6 +33,11 @@ export class RemoteCar {
 		this.samples = [];
 		this.latest = null;
 		this.drift = 0;
+
+		// Physics proxy (kinematic sphere), created once the first snapshot arrives.
+		this.body = null;
+		this.velocity = new THREE.Vector3();
+		this._lastCenter = new THREE.Vector3();
 
 	}
 
@@ -39,6 +49,14 @@ export class RemoteCar {
 		this.samples.push( sample );
 		if ( this.samples.length > MAX_SAMPLES ) this.samples.shift();
 		this.group.visible = true;
+
+		if ( this.world && ! this.body ) {
+
+			this.body = createRemoteSphereBody( this.world, [ s.p[ 0 ], s.p[ 1 ] + SPHERE_CENTER_Y, s.p[ 2 ] ] );
+			this.body.userData = this;
+			this._lastCenter.set( s.p[ 0 ], s.p[ 1 ] + SPHERE_CENTER_Y, s.p[ 2 ] );
+
+		}
 
 	}
 
@@ -97,6 +115,41 @@ export class RemoteCar {
 
 		this.group.position.copy( _pos );
 
+		// Drive the kinematic proxy towards the interpolated pose so crashcat
+		// resolves contacts with the local car.
+		if ( this.body && this.world ) {
+
+			const q = this.group.quaternion;
+			_qArr[ 0 ] = q.x; _qArr[ 1 ] = q.y; _qArr[ 2 ] = q.z; _qArr[ 3 ] = q.w;
+			_center[ 0 ] = _pos.x; _center[ 1 ] = _pos.y + SPHERE_CENTER_Y; _center[ 2 ] = _pos.z;
+
+			const dx = _center[ 0 ] - this._lastCenter.x;
+			const dy = _center[ 1 ] - this._lastCenter.y;
+			const dz = _center[ 2 ] - this._lastCenter.z;
+			const stepDistSq = dx * dx + dy * dy + dz * dz;
+
+			if ( stepDistSq > 9 ) {
+
+				// Teleport / respawn jump: snap the proxy, don't sweep it.
+				snapRemoteSphereBody( this.world, this.body, _center, _qArr );
+				this.velocity.set( 0, 0, 0 );
+
+			} else {
+
+				moveRemoteSphereBody( this.world, this.body, _center, _qArr, dt );
+
+				if ( dt > 0 ) {
+
+					this.velocity.set( dx / dt, dy / dt, dz / dt );
+
+				}
+
+			}
+
+			this._lastCenter.set( _center[ 0 ], _center[ 1 ], _center[ 2 ] );
+
+		}
+
 		// Cosmetic body/wheel animation driven by the latest snapshot values.
 		const src = b || a;
 		const veh = this.vehicle;
@@ -110,6 +163,13 @@ export class RemoteCar {
 	}
 
 	dispose() {
+
+		if ( this.body && this.world ) {
+
+			removeRemoteSphereBody( this.world, this.body );
+			this.body = null;
+
+		}
 
 		this.scene.remove( this.group );
 		this.samples.length = 0;

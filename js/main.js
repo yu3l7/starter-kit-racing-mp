@@ -284,7 +284,7 @@ async function init() {
 		const addRemoteCar = ( player ) => {
 
 			if ( ! player || player.id === net.id || remoteCars.has( player.id ) ) return null;
-			const car = new RemoteCar( models, scene, player );
+			const car = new RemoteCar( models, scene, player, world );
 			remoteCars.set( player.id, car );
 			return car;
 
@@ -344,14 +344,64 @@ async function init() {
 
 	const _forward = new THREE.Vector3();
 	const _camLead = new THREE.Vector3();
+	const _up = new THREE.Vector3( 0, 1, 0 );
+	const _relVel = new THREE.Vector3();
 
 	// Debug / test handle.
-	window.__racing = { vehicle, remoteCars, net, lapTimer, controls };
+	window.__racing = {
+		vehicle, remoteCars, net, lapTimer, controls, world, sphereBody,
+		lastCarCollision: null,
+		teleport( x, z, angle = 0 ) {
+
+			rigidBody.setPosition( world, sphereBody, [ x, 0.5, z ], true );
+			rigidBody.setLinearVelocity( world, sphereBody, [ 0, 0, 0 ] );
+			rigidBody.setAngularVelocity( world, sphereBody, [ 0, 0, 0 ] );
+			vehicle.spherePos.set( x, 0.5, z );
+			vehicle.prevModelPos.set( x, 0, z );
+			vehicle.linearSpeed = 0;
+			vehicle.angularSpeed = 0;
+			vehicle.acceleration = 0;
+			vehicle.container.position.set( x, 0, z );
+			vehicle.container.quaternion.setFromAxisAngle( _up, angle );
+
+		},
+	};
 
 	const contactListener = {
 		onContactAdded( bodyA, bodyB ) {
 
 			if ( bodyA !== sphereBody && bodyB !== sphereBody ) return;
+
+			const other = bodyA === sphereBody ? bodyB : bodyA;
+			const remote = other ? other.userData : null;
+
+			// Car-to-car collision against a remote player's kinematic proxy.
+			if ( remote && remote.velocity ) {
+
+				_relVel.copy( vehicle.sphereVel ).sub( remote.velocity );
+				const impactSpeed = Math.min( _relVel.length(), 8 );
+
+				if ( impactSpeed > 0.05 ) {
+
+					audio.playImpact( impactSpeed );
+					vehicle.bump( impactSpeed );
+
+					if ( window.__racing ) {
+
+						window.__racing.lastCarCollision = {
+							otherId: remote.id,
+							otherName: remote.name,
+							speed: impactSpeed,
+							time: performance.now(),
+						};
+
+					}
+
+				}
+
+				return;
+
+			}
 
 			_forward.set( 0, 0, 1 ).applyQuaternion( vehicle.container.quaternion );
 			_forward.y = 0;
@@ -374,6 +424,10 @@ async function init() {
 
 		const input = controls.update();
 
+		// Move remote cars + kinematic proxies before stepping physics so
+		// car-to-car contacts are resolved this frame.
+		for ( const car of remoteCars.values() ) car.update( dt );
+
 		updateWorld( world, contactListener, dt );
 
 		vehicle.update( dt, input );
@@ -393,8 +447,6 @@ async function init() {
 
 		const hasInput = input.touchActive || Math.abs( input.x ) > 0.05 || Math.abs( input.z ) > 0.05;
 		lapTimer.update( dt, vehicle.spherePos, hasInput );
-
-		for ( const car of remoteCars.values() ) car.update( dt );
 
 		if ( net ) {
 
