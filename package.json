@@ -1,0 +1,14 @@
+{
+  "name": "starter-kit-racing-mp",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Starter Kit Racing with online multiplayer (rooms, ghost cars, shared tracks, room leaderboard).",
+  "scripts": {
+    "start": "node server/server.js",
+    "test": "node server/test.mjs"
+  },
+  "dependencies": {
+    "ws": "^8.18.0"
+  }
+}
