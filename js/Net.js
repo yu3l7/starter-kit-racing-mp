@@ -418,7 +418,7 @@ export class Net {
 		if ( this.closed ) return;
 		this.closed = true;
 		this._updateStatus();
-		Net.toast( 'Disconnected from room' );
+		if ( ! this.leaving ) Net.toast( 'Disconnected from room' );
 		this._emit( 'close' );
 
 	}
@@ -489,9 +489,22 @@ export class Net {
 
 	}
 
+	// Explicit leave so the room is updated immediately (proxies such as
+	// Render's can delay TCP close propagation by ~10 s).
+	leave() {
+
+		if ( this.leaving || this.closed || this.ws.readyState !== 1 ) return;
+		this.leaving = true;
+
+		try { this.ws.send( JSON.stringify( { t: 'leave' } ) ); } catch {}
+
+		this.ws.close();
+
+	}
+
 	close() {
 
-		try { this.ws.close(); } catch {}
+		this.leave();
 
 	}
 
@@ -527,8 +540,15 @@ export class Net {
 
 		const leaveBtn = el( 'button', {
 			text: 'Leave room',
-			onClick: () => { window.location.href = buildUrl( { room: null } ); },
+			onClick: () => {
+
+				this.leave();
+				window.location.href = buildUrl( { room: null } );
+
+			},
 		} );
+
+		window.addEventListener( 'pagehide', () => this.leave() );
 
 		const hud = el( 'div', { id: 'mp-hud' }, [
 			el( 'div', { class: 'title', text: 'ROOM' } ),

@@ -386,6 +386,17 @@ wss.on( 'connection', ( ws ) => {
 					if ( state.player ) handleLap( state.player, msg );
 					break;
 
+				case 'leave':
+					if ( state.player ) {
+
+						leaveRoom( state.player );
+						state.player = null;
+
+					}
+
+					ws.close();
+					break;
+
 				case 'ping':
 					send( ws, { t: 'pong', c: msg.c } );
 					break;

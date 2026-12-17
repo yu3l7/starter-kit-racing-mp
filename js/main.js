@@ -381,21 +381,21 @@ async function init() {
 				_relVel.copy( vehicle.sphereVel ).sub( remote.velocity );
 				const impactSpeed = Math.min( _relVel.length(), 8 );
 
+				if ( window.__racing ) {
+
+					window.__racing.lastCarCollision = {
+						otherId: remote.id,
+						otherName: remote.name,
+						speed: impactSpeed,
+						time: performance.now(),
+					};
+
+				}
+
 				if ( impactSpeed > 0.05 ) {
 
 					audio.playImpact( impactSpeed );
 					vehicle.bump( impactSpeed );
-
-					if ( window.__racing ) {
-
-						window.__racing.lastCarCollision = {
-							otherId: remote.id,
-							otherName: remote.name,
-							speed: impactSpeed,
-							time: performance.now(),
-						};
-
-					}
 
 				}
 

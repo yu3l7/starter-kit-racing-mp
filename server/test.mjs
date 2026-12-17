@@ -152,6 +152,7 @@ async function main() {
 	check( ! bob.received.some( ( m ) => m.t === 'lapDone' && m.name === 'Bob' && m.time === 50 ), 'slower lap does not overwrite best' );
 
 	console.log( 'Leaving' );
+	bob.sendJson( { t: 'leave' } );
 	bob.close();
 	const left = await alice.waitFor( ( m ) => m.t === 'playerLeft' );
 	check( left.id === bWelcome.id, 'Alice sees Bob leave' );
