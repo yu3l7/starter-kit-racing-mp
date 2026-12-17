@@ -234,9 +234,11 @@ async function main() {
 		check( remote.z - bobSpawn.z > 0.3, 'Alice sees Bob remote car move', JSON.stringify( remote ) );
 
 		// Compare against Bob's position at the same moment (he may still be coasting).
+		// Tolerance is generous: over the internet the eval round-trips add latency while
+		// the local car keeps moving at up to ~8 units/s in headless Chrome.
 		const bobCoast = JSON.parse( await bob.eval( `JSON.stringify( { x: window.__racing.vehicle.container.position.x, z: window.__racing.vehicle.container.position.z } )` ) );
 		const dist = Math.hypot( remote.x - bobCoast.x, remote.z - bobCoast.z );
-		check( dist < 3.5, 'remote car position tracks Bob (interp lag)', `distance=${ dist.toFixed( 2 ) }` );
+		check( dist < 6, 'remote car position tracks Bob (interp lag)', `distance=${ dist.toFixed( 2 ) }` );
 
 		// HUD should list both players
 		check( remote.hud.includes( 'Alice' ) && remote.hud.includes( 'Bob' ) && remote.hud.includes( room ), 'Alice HUD lists room code and both players' );
